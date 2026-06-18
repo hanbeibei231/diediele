@@ -1,0 +1,1494 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>叠叠乐 - Stack Tower</title>
+<style>
+  :root {
+    --gold: #FFD700;
+    --silver: #C0C0C0;
+    --bronze: #CD7F32;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    font-family: 'PingFang SC', 'Microsoft YaHei', 'Helvetica Neue', sans-serif;
+    overflow: hidden;
+    background: #1a1a2e;
+    height: 100vh;
+    width: 100vw;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-tap-highlight-color: transparent;
+    -webkit-touch-callout: none;
+    touch-action: manipulation;           /* 禁止双指缩放、双击缩放 */
+    -webkit-overflow-scrolling: none;     /* 禁止弹性滚动 */
+    overscroll-behavior: none;            /* 禁止下拉刷新/回弹 */
+    position: fixed;                      /* 锁定视口，防止地址栏推拉 */
+  }
+
+  #game-container {
+    position: fixed;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    z-index: 1;
+    touch-action: manipulation;
+    pointer-events: auto;
+  }
+  #game-container canvas {
+    touch-action: manipulation;
+  }
+
+  /* ===== LOGIN SCREEN ===== */
+  #login-screen {
+    position: fixed;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    z-index: 100;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: linear-gradient(135deg, #0f0c29, #1a1a2e, #16213e);
+    transition: opacity 0.6s, visibility 0.6s;
+  }
+  #login-screen.hidden {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+  }
+  .login-card {
+    background: rgba(255,255,255,0.06);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    border: 1px solid rgba(255,255,255,0.12);
+    border-radius: 24px;
+    padding: 50px 40px;
+    text-align: center;
+    max-width: 420px;
+    width: 90%;
+    animation: floatIn 0.8s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+  }
+  @keyframes floatIn {
+    0% { transform: translateY(40px) scale(0.9); opacity: 0; }
+    100% { transform: translateY(0) scale(1); opacity: 1; }
+  }
+  .login-card .logo {
+    font-size: 64px;
+    margin-bottom: 8px;
+    animation: bounce 2s infinite;
+  }
+  @keyframes bounce {
+    0%,100% { transform: translateY(0); }
+    50% { transform: translateY(-12px); }
+  }
+  @keyframes shake {
+    0%,100% { transform: translateX(0); }
+    20% { transform: translateX(-8px); }
+    40% { transform: translateX(8px); }
+    60% { transform: translateX(-6px); }
+    80% { transform: translateX(6px); }
+  }
+  .login-card h1 {
+    font-size: 36px;
+    font-weight: 900;
+    background: linear-gradient(135deg, #FFD700, #FFA500);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    margin-bottom: 6px;
+    letter-spacing: 4px;
+  }
+  .login-card .subtitle {
+    color: rgba(255,255,255,0.5);
+    font-size: 14px;
+    margin-bottom: 32px;
+    letter-spacing: 2px;
+  }
+  .login-card input {
+    width: 100%;
+    padding: 14px 20px;
+    border: 2px solid rgba(255,255,255,0.15);
+    border-radius: 14px;
+    background: rgba(255,255,255,0.05);
+    color: #fff;
+    font-size: 18px;
+    text-align: center;
+    outline: none;
+    transition: all 0.3s;
+    letter-spacing: 1px;
+  }
+  .login-card input:focus {
+    border-color: #FFD700;
+    box-shadow: 0 0 30px rgba(255,215,0,0.15);
+  }
+  .login-card input::placeholder {
+    color: rgba(255,255,255,0.25);
+  }
+  .login-card .btn-start {
+    margin-top: 20px;
+    width: 100%;
+    padding: 15px;
+    border: none;
+    border-radius: 14px;
+    background: linear-gradient(135deg, #FFD700, #FFA500);
+    color: #1a1a2e;
+    font-size: 20px;
+    font-weight: 700;
+    cursor: pointer;
+    letter-spacing: 2px;
+    transition: all 0.3s;
+    box-shadow: 0 8px 32px rgba(255,215,0,0.25);
+  }
+  .login-card .btn-start:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 12px 40px rgba(255,215,0,0.4);
+  }
+  .login-card .btn-start:active {
+    transform: scale(0.96);
+  }
+  .login-card .btn-start:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+    transform: none;
+  }
+
+  /* ===== HUD ===== */
+  #hud {
+    position: fixed;
+    top: 20px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 50;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    pointer-events: none;
+    transition: opacity 0.3s;
+  }
+  #hud.hidden { opacity: 0; }
+  #hud .score-label {
+    color: rgba(255,255,255,0.5);
+    font-size: 12px;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+  }
+  #hud .score-value {
+    color: #fff;
+    font-size: 48px;
+    font-weight: 900;
+    letter-spacing: 2px;
+    line-height: 1;
+    text-shadow: 0 2px 20px rgba(255,255,255,0.3);
+  }
+  #hud .combo-text {
+    color: #FFD700;
+    font-size: 14px;
+    font-weight: 600;
+    height: 20px;
+    transition: all 0.2s;
+  }
+
+  /* ===== PERFECT POPUP ===== */
+  .perfect-popup {
+    position: fixed;
+    top: 40%;
+    left: 50%;
+    transform: translate(-50%, -50%) scale(0);
+    z-index: 60;
+    pointer-events: none;
+    font-size: 36px;
+    font-weight: 900;
+    color: #FFD700;
+    text-shadow: 0 0 40px rgba(255,215,0,0.8), 0 0 80px rgba(255,215,0,0.4);
+    animation: popBurst 0.8s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+  }
+  @keyframes popBurst {
+    0% { transform: translate(-50%, -50%) scale(0); opacity: 1; }
+    50% { transform: translate(-50%, -50%) scale(1.3); opacity: 1; }
+    100% { transform: translate(-50%, -50%) scale(1); opacity: 0; }
+  }
+
+  /* ===== GAME OVER ===== */
+  #gameover-screen {
+    position: fixed;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    z-index: 200;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(0,0,0,0.85);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    opacity: 0;
+    visibility: hidden;
+    transition: all 0.5s;
+  }
+  #gameover-screen.visible {
+    opacity: 1;
+    visibility: visible;
+  }
+  .gameover-card {
+    background: rgba(255,255,255,0.05);
+    border: 1px solid rgba(255,255,255,0.1);
+    border-radius: 24px;
+    padding: 36px 32px 28px;
+    max-width: 440px;
+    width: 92%;
+    text-align: center;
+    animation: slideUp 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+  }
+  @keyframes slideUp {
+    0% { transform: translateY(60px); opacity: 0; }
+    100% { transform: translateY(0); opacity: 1; }
+  }
+  .gameover-card .go-title {
+    font-size: 32px;
+    font-weight: 900;
+    color: #fff;
+    margin-bottom: 4px;
+  }
+  .gameover-card .go-score {
+    font-size: 64px;
+    font-weight: 900;
+    background: linear-gradient(135deg, #FFD700, #FFA500);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    margin: 8px 0 20px;
+  }
+  .gameover-card .go-label {
+    color: rgba(255,255,255,0.4);
+    font-size: 13px;
+    letter-spacing: 3px;
+    margin-bottom: 6px;
+  }
+
+  /* ===== LEADERBOARD ===== */
+  .leaderboard {
+    width: 100%;
+    margin: 0 0 24px;
+  }
+  .leaderboard h3 {
+    color: rgba(255,255,255,0.6);
+    font-size: 14px;
+    letter-spacing: 2px;
+    margin-bottom: 12px;
+  }
+  .lb-list {
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .lb-item {
+    display: flex;
+    align-items: center;
+    padding: 10px 14px;
+    border-radius: 10px;
+    background: rgba(255,255,255,0.04);
+    transition: all 0.3s;
+  }
+  .lb-item.me {
+    background: rgba(255,215,0,0.12);
+    border: 1px solid rgba(255,215,0,0.3);
+    box-shadow: 0 0 20px rgba(255,215,0,0.1);
+  }
+  .lb-rank {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 800;
+    font-size: 13px;
+    margin-right: 12px;
+    flex-shrink: 0;
+  }
+  .lb-rank.gold { background: #FFD700; color: #1a1a2e; }
+  .lb-rank.silver { background: #C0C0C0; color: #1a1a2e; }
+  .lb-rank.bronze { background: #CD7F32; color: #fff; }
+  .lb-rank.normal { background: rgba(255,255,255,0.1); color: rgba(255,255,255,0.5); }
+  .lb-name {
+    flex: 1;
+    text-align: left;
+    color: #fff;
+    font-size: 15px;
+    font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .lb-item.me .lb-name {
+    color: #FFD700;
+    font-weight: 700;
+  }
+  .lb-score {
+    color: rgba(255,255,255,0.6);
+    font-size: 15px;
+    font-weight: 700;
+    margin-left: 8px;
+  }
+  .lb-item.me .lb-score {
+    color: #FFD700;
+  }
+  .lb-divider {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 6px 0;
+    color: rgba(255,255,255,0.3);
+    font-size: 12px;
+    letter-spacing: 1px;
+  }
+  .lb-divider span {
+    position: relative;
+  }
+  .lb-divider span::before,
+  .lb-divider span::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    width: 40px;
+    height: 1px;
+    background: rgba(255,255,255,0.15);
+  }
+  .lb-divider span::before {
+    right: 100%;
+    margin-right: 12px;
+  }
+  .lb-divider span::after {
+    left: 100%;
+    margin-left: 12px;
+  }
+  .lb-item.empty .lb-name {
+    color: rgba(255,255,255,0.18);
+    font-weight: 400;
+    font-style: italic;
+  }
+  .lb-item.empty .lb-score {
+    color: rgba(255,255,255,0.12);
+  }
+  .lb-item.empty .lb-rank {
+    opacity: 0.3;
+  }
+  .btn-reset-lb {
+    display: block;
+    margin: 14px auto 0;
+    padding: 6px 16px;
+    border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 8px;
+    background: transparent;
+    color: rgba(255,255,255,0.25);
+    font-size: 12px;
+    cursor: pointer;
+    letter-spacing: 1px;
+    transition: all 0.3s;
+  }
+  .btn-reset-lb:hover {
+    border-color: rgba(255,80,80,0.4);
+    color: rgba(255,100,100,0.7);
+  }
+
+  .btn-row {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .btn {
+    flex: 1;
+    min-width: 120px;
+    padding: 13px 20px;
+    border: none;
+    border-radius: 12px;
+    font-size: 16px;
+    font-weight: 700;
+    cursor: pointer;
+    letter-spacing: 1px;
+    transition: all 0.3s;
+  }
+  .btn-retry {
+    background: linear-gradient(135deg, #FFD700, #FFA500);
+    color: #1a1a2e;
+    box-shadow: 0 6px 24px rgba(255,215,0,0.25);
+  }
+  .btn-retry:hover { transform: translateY(-2px); box-shadow: 0 10px 32px rgba(255,215,0,0.4); }
+  .btn-retry:active { transform: scale(0.96); }
+  .btn-logout {
+    background: rgba(255,255,255,0.08);
+    color: rgba(255,255,255,0.7);
+    border: 1px solid rgba(255,255,255,0.12);
+  }
+  .btn-logout:hover { background: rgba(255,255,255,0.14); }
+
+  /* ===== INSTRUCTION ===== */
+  #instruction {
+    position: fixed;
+    bottom: 40px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 50;
+    color: rgba(255,255,255,0.35);
+    font-size: 14px;
+    letter-spacing: 2px;
+    pointer-events: none;
+    transition: opacity 0.6s;
+  }
+  #instruction.hidden { opacity: 0; }
+
+  @media (max-width: 480px) {
+    .login-card { padding: 36px 24px; }
+    .login-card h1 { font-size: 28px; }
+    .gameover-card { padding: 28px 20px 22px; }
+    .gameover-card .go-score { font-size: 48px; }
+    #hud .score-value { font-size: 36px; }
+    #hud { top: 12px; }
+    #instruction { bottom: 28px; font-size: 12px; }
+  }
+</style>
+</head>
+<body>
+
+<!-- Login Screen -->
+<div id="login-screen">
+  <div class="login-card">
+    <div class="logo">🏗️</div>
+    <h1>叠 叠 乐</h1>
+    <p class="subtitle">STACK TOWER</p>
+    <input
+      id="username-input"
+      type="text"
+      placeholder="请输入你的昵称"
+      maxlength="12"
+      autocomplete="off"
+    />
+    <button class="btn-start" id="btn-start">开 始 游 戏</button>
+  </div>
+</div>
+
+<!-- Game Container -->
+<div id="game-container"></div>
+
+<!-- HUD -->
+<div id="hud" class="hidden">
+  <div class="score-label">层 数</div>
+  <div class="score-value" id="score-display">0</div>
+  <div class="combo-text" id="combo-display"></div>
+</div>
+
+<!-- Instruction -->
+<div id="instruction" class="hidden">点击屏幕 · 或按空格键 · 放下方块</div>
+
+<!-- Game Over Screen -->
+<div id="gameover-screen">
+  <div class="gameover-card" id="gameover-card"></div>
+</div>
+
+<!-- Perfect popup container -->
+<div id="popup-container"></div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"
+  }
+}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+
+// ==================== CONFIGURATION ====================
+const BLOCK_HEIGHT = 0.5;
+const INITIAL_SIZE = 3.0;
+const PERFECT_THRESHOLD = 0.12;
+const INITIAL_SPEED = 1.4;
+const SPEED_INCREMENT = 0.04;
+const MAX_SPEED = 9;
+const GRAVITY = 15;
+const CAMERA_LERP = 0.06;
+
+// ==================== DOM ELEMENTS ====================
+const loginScreen = document.getElementById('login-screen');
+const usernameInput = document.getElementById('username-input');
+const btnStart = document.getElementById('btn-start');
+const hud = document.getElementById('hud');
+const scoreDisplay = document.getElementById('score-display');
+const comboDisplay = document.getElementById('combo-display');
+const instruction = document.getElementById('instruction');
+const gameoverScreen = document.getElementById('gameover-screen');
+const gameoverCard = document.getElementById('gameover-card');
+const popupContainer = document.getElementById('popup-container');
+const gameContainer = document.getElementById('game-container');
+
+// ==================== THREE.JS SETUP ====================
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x1a1a2e);
+scene.fog = new THREE.Fog(0x1a1a2e, 15, 50);
+
+const camera = new THREE.PerspectiveCamera(
+  45,
+  gameContainer.clientWidth / gameContainer.clientHeight,
+  0.1,
+  100
+);
+camera.position.set(6, 8, 9);
+camera.lookAt(0, 1, 0);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(gameContainer.clientWidth, gameContainer.clientHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.2;
+gameContainer.appendChild(renderer.domElement);
+
+// ==================== LIGHTING ====================
+const ambientLight = new THREE.AmbientLight(0x404060, 1.8);
+scene.add(ambientLight);
+
+const sunLight = new THREE.DirectionalLight(0xffffff, 3.5);
+sunLight.position.set(8, 20, 4);
+sunLight.castShadow = true;
+sunLight.shadow.mapSize.width = 1024;
+sunLight.shadow.mapSize.height = 1024;
+sunLight.shadow.camera.near = 0.5;
+sunLight.shadow.camera.far = 60;
+sunLight.shadow.camera.left = -15;
+sunLight.shadow.camera.right = 15;
+sunLight.shadow.camera.top = 15;
+sunLight.shadow.camera.bottom = -15;
+sunLight.shadow.bias = -0.0001;
+scene.add(sunLight);
+
+const fillLight = new THREE.DirectionalLight(0x8899cc, 1.2);
+fillLight.position.set(-4, 3, -2);
+scene.add(fillLight);
+
+// ==================== MATERIALS ====================
+const groundMat = new THREE.MeshStandardMaterial({
+  color: 0x2a2a3a,
+  roughness: 0.5,
+  metalness: 0.1,
+});
+
+// ==================== SCENE OBJECTS ====================
+// Ground
+const ground = new THREE.Mesh(
+  new THREE.BoxGeometry(12, 0.3, 12),
+  groundMat
+);
+ground.position.y = -0.4;
+ground.receiveShadow = true;
+ground.castShadow = true;
+scene.add(ground);
+
+// Grid lines on ground
+const gridHelper = new THREE.PolarGridHelper(6, 32, 20, 64, 0x333355, 0x333355);
+gridHelper.position.y = -0.24;
+scene.add(gridHelper);
+
+// Particle stars for background
+const starsGeo = new THREE.BufferGeometry();
+const starCount = 200;
+const starPositions = new Float32Array(starCount * 3);
+for (let i = 0; i < starCount; i++) {
+  starPositions[i * 3] = (Math.random() - 0.5) * 20;
+  starPositions[i * 3 + 1] = Math.random() * 15 + 1;
+  starPositions[i * 3 + 2] = (Math.random() - 0.5) * 20;
+}
+starsGeo.setAttribute('position', new THREE.BufferAttribute(starPositions, 3));
+const starsMat = new THREE.PointsMaterial({
+  color: 0x8899cc,
+  size: 0.03,
+  transparent: true,
+  opacity: 0.6,
+  blending: THREE.AdditiveBlending,
+  depthWrite: false,
+});
+const stars = new THREE.Points(starsGeo, starsMat);
+scene.add(stars);
+
+// ==================== GAME STATE ====================
+let username = '';
+let gameState = 'login'; // 'login' | 'playing' | 'gameover'
+let score = 0;
+let combo = 0;
+let highScore = 0;
+
+// Stack data
+let stackBlocks = [];   // { mesh, edges }
+let stackTop = null;    // { x, z, width, depth, y }
+let currentAxis = 'x';  // 'x' or 'z'
+
+// Moving block
+let movingBlock = null;   // THREE.Group (mesh + edges)
+let movePhase = 0;
+let moveSpeed = INITIAL_SPEED;
+let moveAmplitude = INITIAL_SIZE * 1.5;
+
+// Cut pieces
+let cutPieces = [];   // { mesh, velY, rotX, rotZ, lifetime }
+
+// Camera target
+let cameraTargetY = 2;
+
+// Color palette - cycling HSL
+const blockColors = [];
+for (let i = 0; i < 100; i++) {
+  const hue = (i * 27) % 360;
+  blockColors.push(new THREE.Color().setHSL(hue / 360, 0.7, 0.55));
+}
+
+// Particle effects
+let particles = [];
+
+// ==================== HELPER FUNCTIONS ====================
+function createBlockMesh(x, y, z, w, d, h, color) {
+  const geo = new THREE.BoxGeometry(w, h, d);
+  const mat = new THREE.MeshStandardMaterial({
+    color: color,
+    roughness: 0.25,
+    metalness: 0.05,
+  });
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.position.set(x, y, z);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+
+  // Edge lines
+  const edgeGeo = new THREE.EdgesGeometry(geo);
+  const edgeMat = new THREE.LineBasicMaterial({
+    color: color.clone().multiplyScalar(0.35),
+    transparent: true,
+    opacity: 0.5,
+  });
+  const edges = new THREE.LineSegments(edgeGeo, edgeMat);
+  mesh.add(edges);
+
+  return mesh;
+}
+
+function createCutPieceMesh(x, y, z, w, d, h, color) {
+  const geo = new THREE.BoxGeometry(w, h, d);
+  const mat = new THREE.MeshStandardMaterial({
+    color: color,
+    roughness: 0.3,
+    metalness: 0.05,
+  });
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.position.set(x, y, z);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+
+  // Edge lines
+  const edgeGeo = new THREE.EdgesGeometry(geo);
+  const edgeMat = new THREE.LineBasicMaterial({
+    color: color.clone().multiplyScalar(0.3),
+    transparent: true,
+    opacity: 0.4,
+  });
+  const edges = new THREE.LineSegments(edgeGeo, edgeMat);
+  mesh.add(edges);
+
+  return mesh;
+}
+
+function getBlockColor() {
+  return blockColors[score % blockColors.length];
+}
+
+// ==================== PARTICLE EFFECTS ====================
+function spawnPerfectParticles(x, y, z, color) {
+  const count = 30;
+  for (let i = 0; i < count; i++) {
+    const geo = new THREE.SphereGeometry(0.04, 4, 4);
+    const mat = new THREE.MeshBasicMaterial({ color: 0xFFD700 });
+    const particle = new THREE.Mesh(geo, mat);
+    particle.position.set(x, y, z);
+    const angle = Math.random() * Math.PI * 2;
+    const elevation = Math.random() * Math.PI / 2;
+    const speed = 2 + Math.random() * 4;
+    particle.userData = {
+      vx: Math.cos(angle) * Math.cos(elevation) * speed,
+      vy: Math.sin(elevation) * speed + 2,
+      vz: Math.sin(angle) * Math.cos(elevation) * speed,
+      life: 0.6 + Math.random() * 0.6,
+    };
+    scene.add(particle);
+    particles.push(particle);
+  }
+}
+
+function updateParticles(dt) {
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.userData.life -= dt;
+    if (p.userData.life <= 0) {
+      scene.remove(p);
+      p.geometry.dispose();
+      p.material.dispose();
+      particles.splice(i, 1);
+    } else {
+      p.userData.vy -= 9.8 * dt;
+      p.position.x += p.userData.vx * dt;
+      p.position.y += p.userData.vy * dt;
+      p.position.z += p.userData.vz * dt;
+      const alpha = p.userData.life / 0.6;
+      p.material.opacity = alpha;
+      p.material.transparent = true;
+      p.scale.setScalar(alpha);
+    }
+  }
+}
+
+// ==================== SHOW POPUP ====================
+function showPopup(text) {
+  const el = document.createElement('div');
+  el.className = 'perfect-popup';
+  el.textContent = text;
+  popupContainer.appendChild(el);
+  setTimeout(() => el.remove(), 850);
+}
+
+// ==================== GAME LOGIC ====================
+function resetGame() {
+  // Clear old blocks
+  stackBlocks.forEach(b => {
+    scene.remove(b);
+    if (b.geometry) b.geometry.dispose();
+    if (b.material) b.material.dispose();
+  });
+  stackBlocks = [];
+
+  // Clear cut pieces
+  cutPieces.forEach(c => {
+    scene.remove(c.mesh);
+    c.mesh.geometry?.dispose();
+    c.mesh.material?.dispose();
+  });
+  cutPieces = [];
+
+  // Clear particles
+  particles.forEach(p => {
+    scene.remove(p);
+    p.geometry.dispose();
+    p.material.dispose();
+  });
+  particles = [];
+
+  // Remove moving block
+  if (movingBlock) {
+    scene.remove(movingBlock);
+    // Dispose recursively
+    movingBlock.traverse(child => {
+      if (child.geometry) child.geometry.dispose();
+      if (child.material) child.material.dispose();
+    });
+    movingBlock = null;
+  }
+
+  // Reset state
+  score = 0;
+  combo = 0;
+  moveSpeed = INITIAL_SPEED;
+  movePhase = Math.random() * Math.PI * 2; // Random start phase
+  currentAxis = 'z';  // will toggle to 'x' on first spawn
+
+  // Create initial stack platform
+  const baseColor = new THREE.Color(0x445566);
+  const base = createBlockMesh(0, 0, 0, INITIAL_SIZE, BLOCK_HEIGHT, INITIAL_SIZE, baseColor);
+  scene.add(base);
+  stackBlocks.push(base);
+
+  stackTop = {
+    x: 0,
+    z: 0,
+    width: INITIAL_SIZE,
+    depth: INITIAL_SIZE,
+    y: BLOCK_HEIGHT / 2,  // top surface of the base block
+  };
+
+  cameraTargetY = 1.2;
+
+  // Spawn first moving block
+  spawnMovingBlock();
+
+  // Update UI
+  updateHUD();
+  hud.classList.remove('hidden');
+  instruction.classList.remove('hidden');
+  gameoverScreen.classList.remove('visible');
+}
+
+function spawnMovingBlock() {
+  if (movingBlock) {
+    scene.remove(movingBlock);
+    movingBlock.traverse(child => {
+      if (child.geometry) child.geometry.dispose();
+      if (child.material) child.material.dispose();
+    });
+  }
+
+  const color = getBlockColor();
+  const y = stackTop.y + BLOCK_HEIGHT / 2;
+  const w = stackTop.width;
+  const d = stackTop.depth;
+
+  movingBlock = createBlockMesh(0, y, 0, w, BLOCK_HEIGHT, d, color);
+  scene.add(movingBlock);
+
+  // Alternate movement axis each level
+  currentAxis = (currentAxis === 'x') ? 'z' : 'x';
+  moveAmplitude = (currentAxis === 'x' ? w : d) * 1.5;
+}
+
+function updateMovingBlock(dt) {
+  if (!movingBlock || gameState !== 'playing') return;
+
+  movePhase += moveSpeed * dt;
+  const offset = Math.sin(movePhase) * moveAmplitude;
+
+  if (currentAxis === 'x') {
+    movingBlock.position.x = stackTop.x + offset;
+    movingBlock.position.z = stackTop.z;
+  } else {
+    movingBlock.position.z = stackTop.z + offset;
+    movingBlock.position.x = stackTop.x;
+  }
+  movingBlock.position.y = stackTop.y + BLOCK_HEIGHT / 2;
+}
+
+function dropBlock() {
+  if (gameState !== 'playing' || !movingBlock) return;
+
+  let overlapWidth, overlapDepth, newX, newZ;
+  let cutX = null, cutZ = null;
+  let cutW = null, cutD = null;
+
+  const bw = stackTop.width;
+  const bd = stackTop.depth;
+  const blockX = movingBlock.position.x;
+  const blockZ = movingBlock.position.z;
+
+  if (currentAxis === 'x') {
+    // Calculate overlap on X
+    const blockLeft = blockX - bw / 2;
+    const blockRight = blockX + bw / 2;
+    const stackLeft = stackTop.x - bw / 2;
+    const stackRight = stackTop.x + bw / 2;
+
+    const overlapLeft = Math.max(blockLeft, stackLeft);
+    const overlapRight = Math.min(blockRight, stackRight);
+    overlapWidth = overlapRight - overlapLeft;
+    overlapDepth = bd;
+    newX = (overlapLeft + overlapRight) / 2;
+    newZ = stackTop.z;
+
+    if (overlapWidth <= 0.001) {
+      // Game over - complete miss
+      gameOver();
+      return;
+    }
+
+    // Determine cut piece
+    if (blockLeft < stackLeft) {
+      // Left cut
+      cutX = blockLeft + (stackLeft - blockLeft) / 2;
+      cutZ = blockZ;
+      cutW = stackLeft - blockLeft;
+      cutD = bd;
+    } else if (blockRight > stackRight) {
+      // Right cut
+      cutX = stackRight + (blockRight - stackRight) / 2;
+      cutZ = blockZ;
+      cutW = blockRight - stackRight;
+      cutD = bd;
+    }
+  } else {
+    // Calculate overlap on Z
+    const blockNear = blockZ - bd / 2;
+    const blockFar = blockZ + bd / 2;
+    const stackNear = stackTop.z - bd / 2;
+    const stackFar = stackTop.z + bd / 2;
+
+    const overlapNear = Math.max(blockNear, stackNear);
+    const overlapFar = Math.min(blockFar, stackFar);
+    overlapDepth = overlapFar - overlapNear;
+    overlapWidth = bw;
+    newZ = (overlapNear + overlapFar) / 2;
+    newX = stackTop.x;
+
+    if (overlapDepth <= 0.001) {
+      gameOver();
+      return;
+    }
+
+    if (blockNear < stackNear) {
+      cutZ = blockNear + (stackNear - blockNear) / 2;
+      cutX = blockX;
+      cutD = stackNear - blockNear;
+      cutW = bw;
+    } else if (blockFar > stackFar) {
+      cutZ = stackFar + (blockFar - stackFar) / 2;
+      cutX = blockX;
+      cutD = blockFar - stackFar;
+      cutW = bw;
+    }
+  }
+
+  // Determine if perfect placement
+  const dist = currentAxis === 'x'
+    ? Math.abs(blockX - stackTop.x)
+    : Math.abs(blockZ - stackTop.z);
+  const refSize = currentAxis === 'x' ? bw : bd;
+  const isPerfect = dist < PERFECT_THRESHOLD;
+
+  // Remove moving block
+  const blockColor = movingBlock.material?.color?.clone() || getBlockColor();
+  scene.remove(movingBlock);
+  movingBlock.traverse(child => {
+    if (child.geometry) child.geometry.dispose();
+    if (child.material) child.material.dispose();
+  });
+  movingBlock = null;
+
+  // Create placed block
+  let placedW, placedD;
+  if (isPerfect) {
+    // Perfect placement - keep full size
+    placedW = bw;
+    placedD = bd;
+    // Adjust newX/newZ to be exactly centered
+    if (currentAxis === 'x') newX = stackTop.x;
+    else newZ = stackTop.z;
+  } else {
+    placedW = overlapWidth;
+    placedD = overlapDepth;
+  }
+
+  const placedY = stackTop.y + BLOCK_HEIGHT / 2;
+  const placedBlock = createBlockMesh(newX, placedY, newZ, placedW, BLOCK_HEIGHT, placedD, blockColor);
+  scene.add(placedBlock);
+  stackBlocks.push(placedBlock);
+
+  // Create cut piece if any
+  if (cutX !== null && cutW > 0.005 && cutD > 0.005) {
+    const cutY = placedY;
+    const cutMesh = createCutPieceMesh(cutX, cutY, cutZ, cutW, BLOCK_HEIGHT, cutD, blockColor);
+    scene.add(cutMesh);
+    cutPieces.push({
+      mesh: cutMesh,
+      velY: 0,
+      rotX: (Math.random() - 0.5) * 8,
+      rotZ: (Math.random() - 0.5) * 8,
+    });
+  }
+
+  // Update stack top
+  stackTop.x = newX;
+  stackTop.z = newZ;
+  stackTop.width = placedW;
+  stackTop.depth = placedD;
+  stackTop.y += BLOCK_HEIGHT;
+
+  // Score and combo
+  if (isPerfect) {
+    combo++;
+    score += 1 + combo;
+    showPopup(combo > 3 ? `完美 x${combo}!` : '完美!');
+    spawnPerfectParticles(newX, placedY, newZ, blockColor);
+  } else {
+    combo = 0;
+    score += 1;
+  }
+
+  updateHUD();
+
+  // Increase speed
+  moveSpeed = Math.min(INITIAL_SPEED + score * SPEED_INCREMENT, MAX_SPEED);
+  movePhase = Math.random() * Math.PI * 2; // Randomize phase for new block
+
+  // Spawn next block
+  spawnMovingBlock();
+
+  // Update camera target
+  cameraTargetY = stackTop.y + 2;
+}
+
+function updateCutPieces(dt) {
+  for (let i = cutPieces.length - 1; i >= 0; i--) {
+    const cp = cutPieces[i];
+    cp.velY -= GRAVITY * dt;
+    cp.mesh.position.y += cp.velY * dt;
+    cp.mesh.rotation.x += cp.rotX * dt;
+    cp.mesh.rotation.z += cp.rotZ * dt;
+
+    if (cp.mesh.position.y < -6) {
+      scene.remove(cp.mesh);
+      cp.mesh.traverse(child => {
+        if (child.geometry) child.geometry.dispose();
+        if (child.material) child.material.dispose();
+      });
+      cutPieces.splice(i, 1);
+    }
+  }
+}
+
+async function gameOver() {
+  gameState = 'gameover';
+
+  if (score > highScore) {
+    highScore = score;
+  }
+
+  // Show game over screen (内部会异步提交成绩 + 拉取排行)
+  await showGameOverScreen();
+
+  hud.classList.add('hidden');
+  instruction.classList.add('hidden');
+
+  cameraShake();
+}
+
+let shakeIntensity = 0;
+function cameraShake() {
+  shakeIntensity = 0.3;
+}
+
+function updateCamera(dt) {
+  // Lerp camera target
+  const targetY = cameraTargetY;
+  const currentLookY = camera.position.y - 4; // approximate
+
+  // Smooth camera movement
+  const desiredY = targetY + 5;
+  camera.position.y += (desiredY - camera.position.y) * CAMERA_LERP;
+
+  // Update lookAt target
+  const lookTarget = new THREE.Vector3(0, targetY - 1, 0);
+
+  // Apply shake
+  if (shakeIntensity > 0.001) {
+    lookTarget.x += (Math.random() - 0.5) * shakeIntensity;
+    lookTarget.y += (Math.random() - 0.5) * shakeIntensity;
+    shakeIntensity *= 0.85;
+  }
+
+  camera.lookAt(lookTarget);
+
+  // Move stars with camera
+  stars.position.y = camera.position.y - 6;
+}
+
+// ==================== UI ====================
+function updateHUD() {
+  scoreDisplay.textContent = score;
+  if (combo > 1) {
+    comboDisplay.textContent = `🔥 连击 x${combo}`;
+  } else {
+    comboDisplay.textContent = '';
+  }
+}
+
+function renderLBHTML(displayList) {
+  let lbHTML = '<div class="leaderboard"><h3>🏆 排行榜</h3>';
+  lbHTML += '<ul class="lb-list">';
+
+  displayList.forEach((entry, i) => {
+    const rankNum = i + 1;
+    let rankClass = 'normal';
+    if (rankNum === 1) rankClass = 'gold';
+    else if (rankNum === 2) rankClass = 'silver';
+    else if (rankNum === 3) rankClass = 'bronze';
+
+    const isEmpty = entry._empty;
+    const isMe = !isEmpty && entry.name === username;
+
+    const meClass = isMe ? ' me' : '';
+    const emptyClass = isEmpty ? ' empty' : '';
+
+    lbHTML += `
+      <li class="lb-item${meClass}${emptyClass}">
+        <div class="lb-rank ${rankClass}">${rankNum}</div>
+        <div class="lb-name">${isEmpty ? '虚位以待' : escapeHTML(entry.name)}${isMe ? ' 👑' : ''}</div>
+        <div class="lb-score">${isEmpty ? '——' : entry.score + ' 层'}</div>
+      </li>
+    `;
+  });
+
+  lbHTML += '</ul>';
+  const connLabel = serverAvailable
+    ? '<span style="color:#4f8;font-size:11px;">● 联机</span>'
+    : '<span style="color:#666;font-size:11px;">○ 离线</span>';
+  lbHTML += `<button class="btn-reset-lb" id="btn-reset-lb">🗑️ 重置排行榜</button>`;
+  lbHTML += `<div style="margin-top:6px;text-align:center;">${connLabel}</div>`;
+  lbHTML += '</div>';
+  return lbHTML;
+}
+
+const LB_CARD_HEAD = (uname, uscore) => `
+  <div class="go-label">游 戏 结 束</div>
+  <div class="go-title">${escapeHTML(uname)}</div>
+  <div class="go-score">${uscore}</div>
+  <div class="go-label" style="margin-bottom:16px;">层</div>`;
+
+const LB_CARD_FOOT = `
+  <div class="btn-row">
+    <button class="btn btn-retry" id="btn-retry">🔄 再来一局</button>
+    <button class="btn btn-logout" id="btn-logout">👋 换个账号</button>
+  </div>`;
+
+function bindLBButtons() {
+  document.getElementById('btn-retry').addEventListener('click', restartGame);
+  document.getElementById('btn-logout').addEventListener('click', logout);
+  document.getElementById('btn-reset-lb').addEventListener('click', async () => {
+    if (confirm('确定要清空排行榜吗？（服务器数据也会一并清除）')) {
+      await resetLeaderboard();
+      await refreshLBDisplay();
+    }
+  });
+}
+
+async function refreshLBDisplay() {
+  const list = await getLeaderboard();
+  gameoverCard.innerHTML = LB_CARD_HEAD(username, score) + renderLBHTML(list) + LB_CARD_FOOT;
+  bindLBButtons();
+}
+
+// 首次显示结算页
+async function showGameOverScreen() {
+  gameoverScreen.classList.add('visible');
+
+  // 先显示本地占位
+  const placeholder = [];
+  for (let i = 0; i < LEADERBOARD_SIZE; i++) {
+    placeholder.push({ name: '', score: 0, _empty: true });
+  }
+  gameoverCard.innerHTML = LB_CARD_HEAD(username, score) + renderLBHTML(placeholder) + LB_CARD_FOOT;
+  bindLBButtons();
+
+  // 提交成绩到服务器，然后拉取最新排行
+  await saveScoreToLeaderboard();
+  await refreshLBDisplay();
+
+  // 启动排行榜实时轮询（仅在结算页可见时）
+  startLBPolling();
+}
+
+// ===== 排行榜实时轮询 =====
+let lbPollTimer = null;
+
+function startLBPolling() {
+  stopLBPolling();
+  lbPollTimer = setInterval(async () => {
+    if (!gameoverScreen.classList.contains('visible')) {
+      stopLBPolling();
+      return;
+    }
+    await refreshLBDisplay();
+  }, 2000);  // 每 2 秒拉取一次
+}
+
+function stopLBPolling() {
+  if (lbPollTimer) {
+    clearInterval(lbPollTimer);
+    lbPollTimer = null;
+  }
+}
+
+function escapeHTML(str) {
+  const div = document.createElement('div');
+  div.textContent = str;
+  return div.innerHTML;
+}
+
+// ==================== LEADERBOARD（服务器优先 + localStorage 兜底） ====================
+const LEADERBOARD_KEY = 'stacktower_leaderboard';
+const LEADERBOARD_SIZE = 7;
+// 服务器地址：同源优先，也可通过 URL 参数 ?server= 覆盖（跨 WiFi 联机用）
+const urlParams = new URLSearchParams(window.location.search);
+const SERVER_URL = urlParams.get('server') || window.location.origin;
+let serverAvailable = false;                      // 服务器是否可达
+
+// ---------- 本地存储（兜底） ----------
+function loadLocalLB() {
+  try {
+    const raw = localStorage.getItem(LEADERBOARD_KEY);
+    if (raw) {
+      const data = JSON.parse(raw);
+      if (Array.isArray(data)) return data.sort((a, b) => b.score - a.score);
+    }
+  } catch (e) { /* ignore */ }
+  return [];
+}
+function saveLocalLB(data) {
+  try { localStorage.setItem(LEADERBOARD_KEY, JSON.stringify(data)); } catch (e) {}
+}
+function resetLocalLB() {
+  try { localStorage.removeItem(LEADERBOARD_KEY); } catch (e) {}
+}
+
+// ---------- 服务器 API ----------
+async function fetchFromServer(path, opts = {}) {
+  try {
+    const res = await fetch(`${SERVER_URL}${path}`, {
+      ...opts,
+      headers: { 'Content-Type': 'application/json', ...opts.headers },
+    });
+    if (res.ok) {
+      serverAvailable = true;
+      return await res.json();
+    }
+  } catch (e) { /* 服务器不可达 */ }
+  serverAvailable = false;
+  return null;
+}
+
+// 读排行榜（服务器优先）
+async function getLeaderboard() {
+  const data = await fetchFromServer('/api/leaderboard');
+  if (data) return data;
+  // 兜底：转本地格式
+  const local = loadLocalLB();
+  const display = [];
+  for (let i = 0; i < LEADERBOARD_SIZE; i++) {
+    if (i < local.length) display.push(local[i]);
+    else display.push({ name: '', score: 0, _empty: true });
+  }
+  return display;
+}
+
+// 提交成绩（服务器优先）
+async function saveScoreToLeaderboard() {
+  const result = await fetchFromServer('/api/score', {
+    method: 'POST',
+    body: JSON.stringify({ name: username, score }),
+  });
+  if (result) return;   // 服务器已记录
+
+  // 兜底：本地存储
+  let lb = loadLocalLB();
+  const existing = lb.find(e => e.name === username);
+  if (existing) {
+    if (score > existing.score) { existing.score = score; existing.time = Date.now(); }
+  } else {
+    lb.push({ name: username, score, time: Date.now() });
+  }
+  lb.sort((a, b) => b.score - a.score);
+  saveLocalLB(lb.slice(0, LEADERBOARD_SIZE));
+}
+
+// 清空排行榜（服务器优先）
+async function resetLeaderboard() {
+  await fetchFromServer('/api/leaderboard', { method: 'DELETE' });
+  resetLocalLB();
+}
+
+// ==================== GAME LOOP ====================
+let lastTime = 0;
+
+function animate(timestamp) {
+  requestAnimationFrame(animate);
+
+  const dt = Math.min((timestamp - lastTime) / 1000, 0.1);
+  lastTime = timestamp;
+
+  if (gameState === 'playing') {
+    updateMovingBlock(dt);
+    updateCutPieces(dt);
+    updateParticles(dt);
+    updateCamera(dt);
+  } else if (gameState === 'gameover') {
+    updateCutPieces(dt);
+    updateParticles(dt);
+    updateCamera(dt);
+  } else {
+    // Login state - gently rotate camera
+    camera.position.x = 6 + Math.sin(timestamp * 0.0003) * 2;
+    camera.position.z = 9 + Math.cos(timestamp * 0.0003) * 2;
+    camera.lookAt(0, 1, 0);
+  }
+
+  renderer.render(scene, camera);
+}
+
+// ==================== INPUT HANDLING ====================
+let dropCooldown = 0;  // 防止手机端 touch→click 双击连锁掉落
+
+function handleAction() {
+  if (gameState !== 'playing') return;
+
+  // 冷却锁：两次掉落至少间隔 280ms，彻底杜绝 touch + click 双击
+  const now = performance.now();
+  if (now - dropCooldown < 280) return;
+  dropCooldown = now;
+
+  dropBlock();
+}
+
+// 统一使用 pointerdown（同时覆盖鼠标和触屏，不会像 touchstart+click 那样重复触发）
+window.addEventListener('pointerdown', (e) => {
+  // 不拦截 UI 层的事件
+  if (e.target.closest('#login-screen') || e.target.closest('#gameover-screen')) return;
+
+  // 阻止浏览器默认手势（导航、缩放、滚动等）
+  e.preventDefault();
+  handleAction();
+});
+
+// 键盘操作（桌面端）
+window.addEventListener('keydown', (e) => {
+  if (e.code === 'Space' || e.code === 'KeyJ' || e.code === 'Enter') {
+    e.preventDefault();
+    if (gameState === 'playing') {
+      handleAction();
+    } else if (gameState === 'gameover') {
+      restartGame();
+    }
+  }
+});
+
+// ==================== GAME FLOW ====================
+function startGame() {
+  username = usernameInput.value.trim();
+  if (!username) {
+    usernameInput.style.borderColor = '#ff4444';
+    usernameInput.style.animation = 'shake 0.5s ease';
+    usernameInput.placeholder = '请先输入昵称！';
+    setTimeout(() => {
+      usernameInput.style.borderColor = '';
+      usernameInput.style.animation = '';
+      usernameInput.placeholder = '请输入你的昵称';
+      usernameInput.focus();
+    }, 600);
+    return;
+  }
+
+  gameState = 'playing';
+  loginScreen.classList.add('hidden');
+  gameoverScreen.classList.remove('visible');
+  stopLBPolling();
+  resetGame();
+
+  // 异步拉取历史最高分
+  getLeaderboard().then(lb => {
+    const me = lb.find(e => e.name === username);
+    highScore = me ? me.score : 0;
+  });
+}
+
+function restartGame() {
+  gameState = 'playing';
+  gameoverScreen.classList.remove('visible');
+  stopLBPolling();
+  resetGame();
+}
+
+function logout() {
+  gameState = 'login';
+  stopLBPolling();
+  gameoverScreen.classList.remove('visible');
+  hud.classList.add('hidden');
+  instruction.classList.add('hidden');
+  loginScreen.classList.remove('hidden');
+  usernameInput.value = '';
+
+  // Clear scene objects
+  stackBlocks.forEach(b => {
+    scene.remove(b);
+    b.traverse(child => {
+      if (child.geometry) child.geometry.dispose();
+      if (child.material) child.material.dispose();
+    });
+  });
+  stackBlocks = [];
+  cutPieces.forEach(c => {
+    scene.remove(c.mesh);
+    c.mesh.traverse(child => {
+      if (child.geometry) child.geometry.dispose();
+      if (child.material) child.material.dispose();
+    });
+  });
+  cutPieces = [];
+  particles.forEach(p => {
+    scene.remove(p);
+    p.geometry.dispose();
+    p.material.dispose();
+  });
+  particles = [];
+  if (movingBlock) {
+    scene.remove(movingBlock);
+    movingBlock.traverse(child => {
+      if (child.geometry) child.geometry.dispose();
+      if (child.material) child.material.dispose();
+    });
+    movingBlock = null;
+  }
+  score = 0;
+  combo = 0;
+  cameraTargetY = 2;
+  camera.position.set(6, 8, 9);
+}
+
+// ==================== LOGIN LOGIC ====================
+usernameInput.addEventListener('keydown', (e) => {
+  if (e.code === 'Enter') {
+    e.preventDefault();
+    startGame();
+  }
+});
+
+// Also listen for IME composition end (Chinese input)
+usernameInput.addEventListener('compositionend', () => {
+  // After IME composition, value is final
+});
+
+btnStart.addEventListener('click', (e) => {
+  e.preventDefault();
+  startGame();
+});
+
+// ==================== RESIZE ====================
+window.addEventListener('resize', () => {
+  camera.aspect = gameContainer.clientWidth / gameContainer.clientHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(gameContainer.clientWidth, gameContainer.clientHeight);
+});
+
+// ==================== INIT ====================
+function init() {
+  // 首次加载时清空旧的假数据
+  const INIT_FLAG = 'stacktower_v2_init';
+  if (!localStorage.getItem(INIT_FLAG)) {
+    resetLeaderboard();
+    localStorage.setItem(INIT_FLAG, '1');
+  }
+
+  // Show login
+  loginScreen.classList.remove('hidden');
+  hud.classList.add('hidden');
+  instruction.classList.add('hidden');
+  gameoverScreen.classList.remove('visible');
+
+  // Set initial camera
+  camera.position.set(6, 8, 9);
+  camera.lookAt(0, 1, 0);
+
+  // Focus input
+  setTimeout(() => usernameInput.focus(), 500);
+
+  // Start render loop
+  lastTime = performance.now();
+  requestAnimationFrame(animate);
+}
+
+init();
+</script>
+</body>
+</html>

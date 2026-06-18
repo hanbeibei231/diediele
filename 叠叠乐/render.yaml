@@ -1,0 +1,12 @@
+# Render 一键部署配置
+# 使用方法：把整个文件夹推送到 GitHub，然后在 Render 中 Import 这个仓库
+# 免费方案：https://render.com → New Web Service → 选择仓库 → 自动识别此文件
+
+services:
+  - type: web
+    name: diediele
+    env: node
+    buildCommand: npm install
+    startCommand: node server.js
+    plan: free
+    autoDeploy: true

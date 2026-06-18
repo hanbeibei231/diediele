@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>叠叠乐 · 实时排行榜</title>
+<style>
+  :root {
+    --gold: #FFD700;
+    --silver: #C0C0C0;
+    --bronze: #CD7F32;
+    --bg: #0f0c29;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: 'PingFang SC', 'Microsoft YaHei', sans-serif;
+    background: linear-gradient(135deg, #0f0c29, #1a1a2e, #16213e);
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #fff;
+  }
+  .container {
+    width: 100%;
+    max-width: 500px;
+    padding: 40px 24px;
+    text-align: center;
+  }
+  .header {
+    margin-bottom: 32px;
+  }
+  .header .icon {
+    font-size: 48px;
+    display: block;
+    margin-bottom: 8px;
+    animation: bounce 2s infinite;
+  }
+  @keyframes bounce {
+    0%,100% { transform: translateY(0); }
+    50% { transform: translateY(-10px); }
+  }
+  .header h1 {
+    font-size: 32px;
+    font-weight: 900;
+    background: linear-gradient(135deg, #FFD700, #FFA500);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    letter-spacing: 6px;
+  }
+  .header .status {
+    margin-top: 8px;
+    font-size: 12px;
+    letter-spacing: 2px;
+  }
+  .status.live { color: #4f8; }
+  .status.offline { color: #f66; }
+
+  .lb-list {
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .lb-item {
+    display: flex;
+    align-items: center;
+    padding: 14px 18px;
+    border-radius: 14px;
+    background: rgba(255,255,255,0.04);
+    transition: all 0.4s;
+  }
+  .lb-item.highlight {
+    animation: flashIn 0.5s ease;
+    background: rgba(255,215,0,0.1);
+  }
+  @keyframes flashIn {
+    0% { background: rgba(255,215,0,0.35); transform: scale(1.02); }
+    100% { background: rgba(255,215,0,0.1); transform: scale(1); }
+  }
+  .lb-rank {
+    width: 36px; height: 36px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 800;
+    font-size: 15px;
+    margin-right: 14px;
+    flex-shrink: 0;
+  }
+  .lb-rank.gold   { background: #FFD700; color: #1a1a2e; box-shadow: 0 0 20px rgba(255,215,0,0.4); }
+  .lb-rank.silver { background: #C0C0C0; color: #1a1a2e; box-shadow: 0 0 16px rgba(192,192,192,0.3); }
+  .lb-rank.bronze { background: #CD7F32; color: #fff; box-shadow: 0 0 14px rgba(205,127,50,0.3); }
+  .lb-rank.normal { background: rgba(255,255,255,0.08); color: rgba(255,255,255,0.5); }
+  .lb-name {
+    flex: 1;
+    text-align: left;
+    font-size: 17px;
+    font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .lb-score {
+    font-size: 18px;
+    font-weight: 800;
+    color: rgba(255,255,255,0.7);
+    margin-left: 10px;
+    white-space: nowrap;
+  }
+  .lb-item.empty .lb-name {
+    color: rgba(255,255,255,0.15);
+    font-weight: 400;
+    font-style: italic;
+  }
+  .lb-item.empty .lb-score {
+    color: rgba(255,255,255,0.1);
+    font-weight: 400;
+  }
+
+  .footer {
+    margin-top: 32px;
+    font-size: 12px;
+    color: rgba(255,255,255,0.25);
+    letter-spacing: 2px;
+  }
+  .footer span {
+    animation: pulse 2s infinite;
+    display: inline-block;
+  }
+  @keyframes pulse {
+    0%,100% { opacity: 0.4; }
+    50% { opacity: 1; }
+  }
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="header">
+    <span class="icon">🏆</span>
+    <h1>叠 叠 乐</h1>
+    <div class="status live" id="status">● 实时更新中</div>
+  </div>
+
+  <ul class="lb-list" id="lb-list">
+    <!-- 由 JS 动态渲染 -->
+  </ul>
+
+  <div class="footer">
+    <span>●</span> 手机打开同一 WiFi 下的地址即可联机对战
+  </div>
+</div>
+
+<script>
+const urlParams = new URLSearchParams(window.location.search);
+const SERVER_URL = urlParams.get('server') || window.location.origin;
+const DISPLAY_SIZE = 7;
+
+const listEl = document.getElementById('lb-list');
+const statusEl = document.getElementById('status');
+let lastData = null;
+
+//  =====  SSE 实时推送 =====
+function connectSSE() {
+  const es = new EventSource(`${SERVER_URL}/api/leaderboard/stream`);
+
+  es.addEventListener('connected', () => {
+    statusEl.textContent = '● 实时更新中';
+    statusEl.className = 'status live';
+  });
+
+  es.addEventListener('message', (e) => {
+    try {
+      const data = JSON.parse(e.data);
+      render(data);
+      statusEl.textContent = '● 实时更新中';
+      statusEl.className = 'status live';
+    } catch (err) {
+      // ignore
+    }
+  });
+
+  es.onerror = () => {
+    statusEl.textContent = '● 连接断开，重试中…';
+    statusEl.className = 'status offline';
+    es.close();
+    // 5 秒后重连
+    setTimeout(connectSSE, 5000);
+  };
+}
+
+//  =====  HTTP 轮询备用（SSE 失败时） =====
+async function poll() {
+  try {
+    const res = await fetch(`${SERVER_URL}/api/leaderboard`);
+    if (res.ok) {
+      const data = await res.json();
+      render(data);
+      statusEl.textContent = '● 实时更新中';
+      statusEl.className = 'status live';
+    }
+  } catch (e) {
+    statusEl.textContent = '● 连接断开，重试中…';
+    statusEl.className = 'status offline';
+  }
+}
+
+//  ===== 渲染排行榜 =====
+function render(data) {
+  if (!data || !Array.isArray(data)) return;
+
+  // 检测变化用于动画
+  const changed = JSON.stringify(data) !== JSON.stringify(lastData);
+  lastData = data;
+
+  let html = '';
+  data.forEach((entry, i) => {
+    const rank = i + 1;
+    let rankClass = 'normal';
+    if (rank === 1) rankClass = 'gold';
+    else if (rank === 2) rankClass = 'silver';
+    else if (rank === 3) rankClass = 'bronze';
+
+    const isEmpty = entry._empty;
+    const emptyClass = isEmpty ? ' empty' : '';
+    const highlightClass = changed && !isEmpty ? ' highlight' : '';
+
+    const name = isEmpty ? '虚位以待' : escapeHTML(entry.name);
+    const score = isEmpty ? '——' : `${entry.score} 层`;
+
+    html += `
+      <li class="lb-item${emptyClass}${highlightClass}">
+        <div class="lb-rank ${rankClass}">${rank}</div>
+        <div class="lb-name">${name}</div>
+        <div class="lb-score">${score}</div>
+      </li>
+    `;
+  });
+
+  listEl.innerHTML = html;
+
+  // 清除高亮动画
+  setTimeout(() => {
+    listEl.querySelectorAll('.highlight').forEach(el => el.classList.remove('highlight'));
+  }, 600);
+}
+
+function escapeHTML(str) {
+  const div = document.createElement('div');
+  div.textContent = str;
+  return div.innerHTML;
+}
+
+//  ===== 启动 =====
+// 先尝试 SSE，不支持则回退到轮询
+if (typeof EventSource !== 'undefined') {
+  connectSSE();
+} else {
+  // 老浏览器回退到轮询
+  poll();
+  setInterval(poll, 2000);
+}
+</script>
+</body>
+</html>
